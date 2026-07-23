@@ -1,4 +1,5 @@
-const MINE_RATE = 1000
+// Target block time (ms). Higher = longer/harder proof-of-work before difficulty drops.
+const MINE_RATE = 15000
 const INITIAL_DIFFICULTY = 3
 
 const GENESIS_DATA = {

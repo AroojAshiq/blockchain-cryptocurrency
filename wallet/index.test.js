@@ -56,10 +56,12 @@ describe('Wallet', () => {
     })
 
     describe('and the amount is valid', () => {
-      let transaction, amount, recipient
+      let transaction, amount, recipient, originalPublicKey
+
       beforeEach(() => {
         amount = 50
         recipient = 'recipient-public-key'
+        originalPublicKey = wallet.publicKey
         transaction = wallet.createTransaction({ amount, recipient })
       })
 
@@ -67,12 +69,43 @@ describe('Wallet', () => {
         expect(transaction instanceof Transaction).toBe(true)
       })
 
-      it('matches the transaction input with the wallet', () => {
-        expect(transaction.input.address).toEqual(wallet.publicKey)
+      it('matches the transaction input with the spending public key', () => {
+        expect(transaction.input.address).toEqual(originalPublicKey)
       })
 
       it('outputs the amount to the recipient', () => {
         expect(transaction.outputMap[recipient]).toEqual(amount)
+      })
+
+      it('rotates to a fresh public key for the change output', () => {
+        expect(wallet.publicKey).not.toEqual(originalPublicKey)
+        expect(transaction.outputMap[wallet.publicKey]).toEqual(
+          wallet.balance - amount,
+        )
+        expect(transaction.changeAddress).toEqual(wallet.publicKey)
+      })
+    })
+
+    describe('and a chain is passed', () => {
+      it('calls `Wallet.calculateBalance`', () => {
+        const calculateBalanceMock = jest.fn()
+        const originalCalculateBalance = Wallet.calculateBalance
+        Wallet.calculateBalance = calculateBalanceMock
+
+        const originalPublicKey = wallet.publicKey
+        const blockchain = new Blockchain()
+        wallet.createTransaction({
+          amount: 30,
+          recipient: 'foo-recipient',
+          chain: blockchain.chain,
+        })
+
+        expect(calculateBalanceMock).toHaveBeenCalledWith({
+          chain: blockchain.chain,
+          address: originalPublicKey,
+        })
+
+        Wallet.calculateBalance = originalCalculateBalance
       })
     })
   })
@@ -159,25 +192,4 @@ describe('Wallet', () => {
       })
     })
   })
-
-  describe('and a chain is passed', () => {
-    it('calls `Wallet.calculateBalance`', () => {
-      const calculateBalanceMock = jest.fn()
-      Wallet.calculateBalance = calculateBalanceMock
-
-      const blockchain = new Blockchain()
-      wallet.createTransaction({
-        amount: 30,
-        recipient: 'foo-recipient',
-        chain: blockchain.chain,
-      })
-
-      expect(calculateBalanceMock).toHaveBeenCalledWith({
-        chain: blockchain.chain,
-        address: wallet.publicKey,
-      })
-    })
-  })
-
-  
 })

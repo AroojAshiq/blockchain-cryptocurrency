@@ -7,13 +7,15 @@ const CHANNELS = {
 }
 
 class PubSub {
-  constructor({ blockchain, transactionPool, wallet }) {
+  constructor({ blockchain, transactionPool, wallet, broadcastTransactionPool }) {
     this.blockchain = blockchain
     this.transactionPool = transactionPool
     this.wallet = wallet
+    this.broadcastTransactionPool = broadcastTransactionPool || (() => {})
 
-    this.publisher = redis.createClient()
-    this.subscriber = redis.createClient()
+    const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:7000'
+    this.publisher = redis.createClient(redisUrl)
+    this.subscriber = redis.createClient(redisUrl)
 
     this.subscribeToChannels()
 
@@ -31,15 +33,18 @@ class PubSub {
       case CHANNELS.BLOCKCHAIN:
         this.blockchain.replaceChain(parsedMessage, true, () => {
           this.transactionPool.clear()
+          this.broadcastTransactionPool()
         })
         break
       case CHANNELS.TRANSACTION:
         if (
           !this.transactionPool.existingTransaction({
-            inputAddress: this.wallet.publicKey,
+            inputAddress:
+              this.wallet.spendingPublicKey || this.wallet.publicKey,
           })
         ) {
           this.transactionPool.setTransaction(parsedMessage)
+          this.broadcastTransactionPool()
         }
         break
       default:

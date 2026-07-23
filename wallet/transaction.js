@@ -3,17 +3,30 @@ const { verifySignature } = require('../utils')
 const { REWARD_INPUT, MINING_REWARD } = require('../config')
 
 class Transaction {
-  constructor({ senderWallet, recipient, amount, outputMap, input }) {
+  constructor({ senderWallet, recipient, amount, outputMap, input, changeAddress }) {
     this.id = uuid()
     this.outputMap =
       outputMap || this.createOutputMap({ senderWallet, recipient, amount })
     this.input =
       input || this.createInput({ senderWallet, outputMap: this.outputMap })
+
+    // Only record a distinct change address (fresh-key flow). Same-key change
+    // is the default and must not strip STARTING_BALANCE from that address.
+    const resolvedChange =
+      changeAddress ||
+      (senderWallet && senderWallet.changeAddress) ||
+      null
+    this.changeAddress =
+      resolvedChange && resolvedChange !== this.input.address
+        ? resolvedChange
+        : undefined
   }
+
   createOutputMap({ senderWallet, recipient, amount }) {
     const outputMap = {}
     outputMap[recipient] = amount
-    outputMap[senderWallet.publicKey] = senderWallet.balance - amount
+    const changeAddress = senderWallet.changeAddress || senderWallet.publicKey
+    outputMap[changeAddress] = senderWallet.balance - amount
     return outputMap
   }
 
@@ -26,8 +39,17 @@ class Transaction {
     }
   }
 
+  changeOutputAddress() {
+    return this.changeAddress
+  }
+
   update({ senderWallet, recipient, amount }) {
-    if (amount > this.outputMap[senderWallet.publicKey]) {
+    const changeAddress =
+      senderWallet.changeAddress ||
+      this.changeAddress ||
+      senderWallet.publicKey
+
+    if (amount > this.outputMap[changeAddress]) {
       throw new Error('Amount exceeds balance')
     }
 
@@ -37,8 +59,8 @@ class Transaction {
       this.outputMap[recipient] = this.outputMap[recipient] + amount
     }
 
-    this.outputMap[senderWallet.publicKey] =
-      this.outputMap[senderWallet.publicKey] - amount
+    this.outputMap[changeAddress] = this.outputMap[changeAddress] - amount
+    this.changeAddress = changeAddress
 
     this.input = this.createInput({ senderWallet, outputMap: this.outputMap })
   }

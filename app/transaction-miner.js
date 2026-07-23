@@ -8,7 +8,7 @@ class TransactionMiner {
     this.pubsub = pubsub
   }
 
-  mineTransactions() {
+  async mineTransactions({ onProgress } = {}) {
     //get valid transactions from the transaction pool
     const validTransactions = this.transactionPool.validTransactions()
     //generate miner's reward
@@ -16,11 +16,10 @@ class TransactionMiner {
       Transaction.rewardTransaction({ minerWallet: this.wallet }),
     )
     //create a block with the valid transactions
-    this.blockchain.addBlock({ data: validTransactions })
+    await this.blockchain.addBlock({ data: validTransactions, onProgress })
     //broadcast the updated blockchain
     this.pubsub.broadcastChain()
     //clear the transaction pool
-
     this.transactionPool.clear()
   }
 }

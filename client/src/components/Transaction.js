@@ -6,7 +6,7 @@ function Transaction({ transaction }) {
   const isReward = input.address === '*authorized-reward*'
 
   return (
-    <div className='border rounded p-2 mb-2 bg-light'>
+    <div className='tx-card'>
       <div className='mono small'>
         {isReward ? (
           <span className='badge text-bg-warning me-2'>Mining Reward</span>
@@ -18,7 +18,7 @@ function Transaction({ transaction }) {
         )}
       </div>
       {recipients.map((recipient) => (
-        <div key={recipient} className='mt-1'>
+        <div key={recipient} className='mt-2 mono small'>
           To: {`${recipient.substring(0, 20)}...`} | Sent:{' '}
           {outputMap[recipient]}
         </div>

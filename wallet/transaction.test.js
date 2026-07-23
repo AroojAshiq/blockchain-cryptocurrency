@@ -175,6 +175,38 @@ describe('Transaction', () => {
     })
   })
 
+  describe('fresh keys per transaction (via Wallet.createTransaction)', () => {
+    let originalPublicKey, rotatedWallet, freshTransaction
+
+    beforeEach(() => {
+      rotatedWallet = new Wallet()
+      originalPublicKey = rotatedWallet.publicKey
+      freshTransaction = rotatedWallet.createTransaction({
+        amount,
+        recipient,
+      })
+    })
+
+    it('signs with the original public key', () => {
+      expect(freshTransaction.input.address).toEqual(originalPublicKey)
+      expect(
+        verifySignature({
+          publicKey: originalPublicKey,
+          data: freshTransaction.outputMap,
+          signature: freshTransaction.input.signature,
+        }),
+      ).toBe(true)
+    })
+
+    it('sends change to a new public key', () => {
+      expect(rotatedWallet.publicKey).not.toEqual(originalPublicKey)
+      expect(freshTransaction.outputMap[rotatedWallet.publicKey]).toEqual(
+        rotatedWallet.balance - amount,
+      )
+      expect(freshTransaction.outputMap[originalPublicKey]).toBeUndefined()
+    })
+  })
+
   describe('rewardTransaction()', () => {
     let rewardTransaction, minerWallet
     beforeEach(() => {

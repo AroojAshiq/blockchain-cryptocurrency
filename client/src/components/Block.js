@@ -41,12 +41,8 @@ class Block extends Component {
 
     return (
       <div>
-        <div>Data: {dataDisplay}</div>
-        <Button
-          variant='danger'
-          size='sm'
-          onClick={this.toggleTransaction}
-        >
+        <div className='mono small mb-2'>Data: {dataDisplay}</div>
+        <Button variant='danger' size='sm' onClick={this.toggleTransaction}>
           Show More
         </Button>
       </div>
@@ -60,8 +56,10 @@ class Block extends Component {
 
     return (
       <div className='Block'>
-        <div>Hash: {hashDisplay}</div>
-        <div>Timestamp: {new Date(timestamp).toLocaleString()}</div>
+        <div className='mono'>Hash: {hashDisplay}</div>
+        <div className='text-muted small mb-2'>
+          Timestamp: {new Date(timestamp).toLocaleString()}
+        </div>
         {this.displayTransaction}
       </div>
     )

@@ -1,78 +1,127 @@
 import React, { Component } from 'react'
+import { connect } from 'react-redux'
 import { Link, Route, Routes } from 'react-router-dom'
-import API_URL from '../../config'
+import { Button } from 'react-bootstrap'
+import { fetchWalletInfo } from '../actions'
+import {
+  clearStoredAccessSecret,
+  getStoredAccessSecret,
+  verifyAccessSecret,
+} from '../auth'
 import Blocks from './Blocks'
 import ConductTransaction from './ConductTransaction'
 import TransactionPool from './TransactionPool'
+import Unlock from './Unlock'
+
 class App extends Component {
-  state = { walletInfo: { address: 'fooxv6', balance: 9999 } }
+  state = {
+    unlocked: false,
+    checkingSession: Boolean(getStoredAccessSecret()),
+  }
 
   componentDidMount() {
-    fetch(`${API_URL}/api/wallet-info`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`)
+    window.addEventListener('cryptochain:unauthorized', this.lock)
+    this.restoreSession()
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('cryptochain:unauthorized', this.lock)
+  }
+
+  restoreSession = async () => {
+    const secret = getStoredAccessSecret()
+    if (!secret) {
+      this.setState({ checkingSession: false, unlocked: false })
+      return
+    }
+
+    try {
+      await verifyAccessSecret(secret)
+      this.setState({ unlocked: true, checkingSession: false }, () => {
+        if (!this.props.wallet.loaded) {
+          this.props.fetchWalletInfo()
         }
-        return response.json()
       })
-      .then((json) => this.setState({ walletInfo: json }))
-      .catch((error) => console.error('Failed to fetch wallet info:', error))
+    } catch (error) {
+      clearStoredAccessSecret()
+      this.setState({ unlocked: false, checkingSession: false })
+    }
+  }
+
+  lock = () => {
+    clearStoredAccessSecret()
+    this.setState({ unlocked: false, checkingSession: false })
+  }
+
+  handleUnlocked = () => {
+    this.setState({ unlocked: true, checkingSession: false }, () => {
+      this.props.fetchWalletInfo()
+    })
   }
 
   render() {
-    const { address, balance } = this.state.walletInfo
+    if (this.state.checkingSession) {
+      return (
+        <div className='loading-shell'>
+          <div className='text-muted'>Checking access…</div>
+        </div>
+      )
+    }
+
+    if (!this.state.unlocked) {
+      return <Unlock onUnlocked={this.handleUnlocked} />
+    }
+
+    const { address, balance } = this.props.wallet
 
     return (
-      <div className='min-vh-100 bg-light'>
-        <nav className='navbar navbar-dark bg-dark shadow-sm'>
-          <div className='container d-flex align-items-center justify-content-between'>
+      <div className='app-shell'>
+        <nav className='navbar navbar-dark app-nav'>
+          <div className='container d-flex align-items-center justify-content-between flex-wrap gap-2'>
             <Link
-              className='navbar-brand fw-semibold text-white text-decoration-none'
+              className='navbar-brand fw-semibold text-decoration-none'
               to='/'
             >
-              Blockchain
+              Crypto<span>Chain</span>
             </Link>
-            <div className='d-flex gap-3'>
-              <Link className='nav-link text-white' to='/'>
+            <div className='d-flex align-items-center flex-wrap gap-1'>
+              <Link className='nav-link' to='/'>
                 Home
               </Link>
-              <Link className='nav-link text-white' to='/blocks'>
+              <Link className='nav-link' to='/blocks'>
                 Blocks
               </Link>
-              <Link className='nav-link text-white' to='/conduct-transaction'>
+              <Link className='nav-link' to='/conduct-transaction'>
                 Conduct a Transaction
               </Link>
-              <Link className='nav-link text-white' to='/transaction-pool'>
+              <Link className='nav-link' to='/transaction-pool'>
                 Transaction Pool
               </Link>
+              <Button size='sm' variant='outline-light' onClick={this.lock}>
+                Lock
+              </Button>
             </div>
           </div>
         </nav>
 
-        <main className='container py-4'>
+        <main className='container app-main'>
           <Routes>
             <Route
               path='/'
               element={
-                <div className='card shadow-sm border-0 mb-4'>
-                  <div className='card-body'>
-                    <h1 className='h4 card-title mb-3'>
+                <div className='card mb-4'>
+                  <div className='card-body p-4'>
+                    <h1 className='h4 card-title mb-4'>
                       Welcome to the blockchain
                     </h1>
-                    <div className='row g-3'>
+                    <div className='row g-4'>
                       <div className='col-md-8'>
-                        <div className='text-muted small text-uppercase'>
-                          Address
-                        </div>
+                        <div className='panel-label mb-2'>Address</div>
                         <div className='mono'>{address}</div>
                       </div>
                       <div className='col-md-4'>
-                        <div className='text-muted small text-uppercase'>
-                          Balance
-                        </div>
-                        <div className='fs-4 fw-semibold text-success'>
-                          {balance}
-                        </div>
+                        <div className='panel-label mb-2'>Balance</div>
+                        <div className='balance-value'>{balance}</div>
                       </div>
                     </div>
                   </div>
@@ -92,4 +141,4 @@ class App extends Component {
   }
 }
 
-export default App
+export default connect(({ wallet }) => ({ wallet }), { fetchWalletInfo })(App)

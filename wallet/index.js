@@ -1,6 +1,5 @@
 const { STARTING_BALANCE } = require('../config')
-const cryptoHash = require('../utils/crypto-hash')
-const { ec } = require('../utils')
+const { ec, cryptoHash } = require('../utils')
 const Transaction = require('./transaction')
 
 class Wallet {
@@ -8,6 +7,10 @@ class Wallet {
     this.balance = STARTING_BALANCE
     this.keyPair = ec.genKeyPair()
     this.publicKey = this.keyPair.getPublic().encode('hex')
+    // Retained so pending pool transactions can still be updated / looked up
+    // after this wallet rotates to a fresh change key.
+    this.spendingKeyPair = null
+    this.spendingPublicKey = null
   }
 
   sign(data) {
@@ -25,11 +28,64 @@ class Wallet {
     if (amount > this.balance) {
       throw new Error('Amount exceeds balance')
     }
-    return new Transaction({ senderWallet: this, amount, recipient })
+
+    const spendingKeyPair = this.keyPair
+    const spendingPublicKey = this.publicKey
+    const balance = this.balance
+
+    // Fresh keys for the change output — each key pair signs at most once.
+    this.keyPair = ec.genKeyPair()
+    this.publicKey = this.keyPair.getPublic().encode('hex')
+    this.spendingKeyPair = spendingKeyPair
+    this.spendingPublicKey = spendingPublicKey
+
+    return new Transaction({
+      senderWallet: {
+        balance,
+        publicKey: spendingPublicKey,
+        changeAddress: this.publicKey,
+        sign: (data) => spendingKeyPair.sign(cryptoHash(data)),
+      },
+      amount,
+      recipient,
+      changeAddress: this.publicKey,
+    })
+  }
+
+  /**
+   * Sender view used when updating a pending transaction after key rotation.
+   * Signs with the original spending key; change stays at the new public key.
+   */
+  asPendingSender() {
+    if (!this.spendingKeyPair || !this.spendingPublicKey) {
+      return this
+    }
+
+    return {
+      balance: this.balance,
+      publicKey: this.spendingPublicKey,
+      changeAddress: this.publicKey,
+      sign: (data) => this.spendingKeyPair.sign(cryptoHash(data)),
+    }
   }
 
   calculateBalance({ chain, address }) {
     return Wallet.calculateBalance({ chain, address })
+  }
+
+  static isChangeAddress({ chain, address }) {
+    for (let i = 1; i < chain.length; i++) {
+      for (const transaction of chain[i].data) {
+        if (
+          transaction.changeAddress === address &&
+          transaction.input &&
+          transaction.input.address !== address
+        ) {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   static calculateBalance({ chain, address }) {
@@ -56,9 +112,17 @@ class Wallet {
       }
     }
 
-    return hasConductedTransaction
-      ? outputsTotal
-      : STARTING_BALANCE + outputsTotal
+    if (hasConductedTransaction) {
+      return outputsTotal
+    }
+
+    // Change addresses are funded only by the prior spend's leftover —
+    // they must not receive the virtual STARTING_BALANCE endowment.
+    const startingBalance = Wallet.isChangeAddress({ chain, address })
+      ? 0
+      : STARTING_BALANCE
+
+    return startingBalance + outputsTotal
   }
 }
 

@@ -1,25 +1,17 @@
 import React, { Component } from 'react'
+import { connect } from 'react-redux'
 import { Button, Form, FormGroup, Label, Input } from 'reactstrap'
 import { Link, useNavigate } from 'react-router-dom'
-import API_URL from '../../config'
+import { apiFetch } from '../auth'
+import { fetchKnownAddresses, fetchWalletInfo } from '../actions'
 
 class ConductTransaction extends Component {
-  state = { recipient: '', amount: 0, knownAddresses: [] }
+  state = { recipient: '', amount: 0 }
 
   componentDidMount() {
-    fetch(`${API_URL}/api/known-addresses`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`)
-        }
-        return response.json()
-      })
-      .then((json) => {
-        this.setState({ knownAddresses: json })
-      })
-      .catch((error) => {
-        console.error('Failed to fetch known addresses:', error)
-      })
+    if (!this.props.knownAddresses.loaded) {
+      this.props.fetchKnownAddresses()
+    }
   }
 
   updateRecipient = (event) => {
@@ -32,23 +24,36 @@ class ConductTransaction extends Component {
 
   conductTransaction = () => {
     const { recipient, amount } = this.state
-    fetch(`${API_URL}/api/transactions`, {
+    apiFetch('/api/transactions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ recipient, amount }),
     })
-      .then((response) => {
-        return response.json().then((json) => {
-          if (!response.ok) {
-            throw new Error(json.message || `Request failed: ${response.status}`)
+      .then(async (response) => {
+        const text = await response.text()
+        let json = {}
+        if (text) {
+          try {
+            json = JSON.parse(text)
+          } catch (error) {
+            throw new Error(
+              response.ok
+                ? 'Server returned an invalid response'
+                : `Request failed: ${response.status}`,
+            )
           }
-          return json
-        })
+        }
+        if (!response.ok) {
+          throw new Error(json.message || `Request failed: ${response.status}`)
+        }
+        return json
       })
       .then((json) => {
         alert(json.message || json.type)
+        this.props.fetchWalletInfo()
+        this.props.fetchKnownAddresses()
         this.props.navigate('/transaction-pool')
       })
       .catch((error) => {
@@ -57,50 +62,61 @@ class ConductTransaction extends Component {
   }
 
   render() {
-    const { knownAddresses, recipient, amount } = this.state
+    const { addresses } = this.props.knownAddresses
+    const { recipient, amount } = this.state
 
     return (
       <div className='ConductTransaction'>
-        <Link to='/'>Back to Home</Link>
-        <h3>Conduct a Transaction</h3>
-        <br />
-        <h4>Known Addresses</h4>
-        <div>
-          {knownAddresses.length === 0 ? (
-            <div className='text-muted'>No known addresses yet.</div>
-          ) : (
-            knownAddresses.map((address) => (
-              <div key={address}>
-                <div>{address}</div>
-                <br />
-              </div>
-            ))
-          )}
+        <div className='page-header'>
+          <Link to='/'>← Back to Home</Link>
+          <h3>Conduct a Transaction</h3>
         </div>
-        <br />
-        <Form>
-          <FormGroup>
-            <Label for='recipient'>Recipient</Label>
-            <Input
-              id='recipient'
-              type='text'
-              value={recipient}
-              onChange={this.updateRecipient}
-            />
-          </FormGroup>
-          <FormGroup>
-            <Label for='amount'>Amount</Label>
-            <Input
-              id='amount'
-              type='number'
-              value={amount}
-              onChange={this.updateAmount}
-            />
-          </FormGroup>
-          <Button type='button' onClick={this.conductTransaction}>
-            Submit
-          </Button>
-        </Form>
+
+        <div className='card mb-4'>
+          <div className='card-body p-4'>
+            <Form>
+              <FormGroup>
+                <Label for='recipient'>Recipient</Label>
+                <Input
+                  id='recipient'
+                  type='text'
+                  value={recipient}
+                  onChange={this.updateRecipient}
+                />
+              </FormGroup>
+              <FormGroup>
+                <Label for='amount'>Amount</Label>
+                <Input
+                  id='amount'
+                  type='number'
+                  value={amount}
+                  onChange={this.updateAmount}
+                />
+              </FormGroup>
+              <Button
+                color='primary'
+                type='button'
+                onClick={this.conductTransaction}
+                className='mt-2'
+              >
+                Submit
+              </Button>
+            </Form>
+          </div>
+        </div>
+
+        <h4 className='known-addresses-title'>Known Addresses</h4>
+        {addresses.length === 0 ? (
+          <div className='text-muted'>No known addresses yet.</div>
+        ) : (
+          <div className='address-list'>
+            {addresses.map((address) => (
+              <div key={address} className='mono'>
+                {address}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
@@ -111,4 +127,7 @@ function ConductTransactionWithNavigate(props) {
   return <ConductTransaction {...props} navigate={navigate} />
 }
 
-export default ConductTransactionWithNavigate
+export default connect(({ knownAddresses }) => ({ knownAddresses }), {
+  fetchKnownAddresses,
+  fetchWalletInfo,
+})(ConductTransactionWithNavigate)

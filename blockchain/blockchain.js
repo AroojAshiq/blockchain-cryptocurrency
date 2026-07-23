@@ -9,13 +9,21 @@ class Blockchain {
     this.chain = [Block.genesis()]
   }
 
-  addBlock({ data }) {
-    const newBlock = Block.mineBlock({
-      lastBlock: this.chain[this.chain.length - 1],
-      data,
-    })
+  addBlock({ data, onProgress }) {
+    const lastBlock = this.chain[this.chain.length - 1]
 
+    if (onProgress) {
+      return Block.mineBlockAsync({ lastBlock, data, onProgress }).then(
+        (newBlock) => {
+          this.chain.push(newBlock)
+          return newBlock
+        },
+      )
+    }
+
+    const newBlock = Block.mineBlock({ lastBlock, data })
     this.chain.push(newBlock)
+    return newBlock
   }
 
   replaceChain(chain, validateTransactions, onSuccess) {
